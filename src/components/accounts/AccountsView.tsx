@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useTrading } from '../../context/TradingContext';
 import { Account } from '../../types/mt5';
 import { ExnessLogo, MetaQuotesLogo } from '../common/Logos';
+import { AccountLoginModal } from '../modals/AccountLoginModal';
+import { BrokersModal, BrokerOption } from '../modals/BrokersModal';
 
 const QrIcon: React.FC = () => (
   <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#cfd8dc]">
@@ -28,6 +30,7 @@ export const AccountsView: React.FC = () => {
     setActiveTab,
     setIsDrawerOpen,
     setAddAccountModalOpen,
+    addNewAccount,
     setAccountInfoModalOpen,
     setOtpModalOpen
   } = useTrading();
@@ -36,6 +39,21 @@ export const AccountsView: React.FC = () => {
   const [qrToast, setQrToast] = useState<string | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
+  const [brokersModalOpen, setBrokersModalOpen] = useState<boolean>(false);
+  const [loginAccount, setLoginAccount] = useState<Account | null>(null);
+  const [loginBrokerServers, setLoginBrokerServers] = useState<string[] | undefined>(undefined);
+
+  const plusTimerRef = useRef<number | null>(null);
+  const plusLongPressTriggeredRef = useRef<boolean>(false);
+  const plusPressingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      if (plusTimerRef.current !== null) {
+        window.clearTimeout(plusTimerRef.current);
+      }
+    };
+  }, []);
 
   const showNotice = (msg: string) => {
     setStatusToast(msg);
@@ -63,8 +81,90 @@ export const AccountsView: React.FC = () => {
   const handleSelectAccount = (accId: string) => {
     const found = accounts.find((a) => a.id === accId);
     if (found) {
-      setActiveAccount(found);
+      setLoginBrokerServers(undefined);
+      setLoginAccount(found);
     }
+  };
+
+  const handleSelectBroker = (broker: BrokerOption) => {
+    const isDemo =
+      broker.defaultServer.toLowerCase().includes('trial') ||
+      broker.defaultServer.toLowerCase().includes('demo');
+    setLoginBrokerServers(broker.servers);
+    setLoginAccount({
+      id: '',
+      name: 'Standard',
+      broker: broker.name,
+      server: broker.defaultServer,
+      accountNumber: '',
+      balance: broker.logoType === 'metaquotes' ? 3000 : 0,
+      currency: 'USD',
+      type: isDemo ? 'demo' : 'real',
+      leverage: broker.logoType === 'exness' ? '1:2000' : '1:100',
+      logoType: broker.logoType,
+    });
+  };
+
+  const handleLoginSuccess = (target: Account, loginNumber: string, selectedServer: string) => {
+    const matchedByNumber = accounts.find((a) => a.accountNumber === loginNumber);
+    if (matchedByNumber) {
+      setActiveAccount(matchedByNumber);
+    } else if (target.id) {
+      setActiveAccount(target);
+    } else {
+      const isDemo =
+        selectedServer.toLowerCase().includes('trial') ||
+        selectedServer.toLowerCase().includes('demo');
+      addNewAccount({
+        name: target.name,
+        broker: target.broker,
+        server: selectedServer,
+        accountNumber: loginNumber,
+        balance: target.balance,
+        currency: target.currency,
+        type: isDemo ? 'demo' : 'real',
+        leverage: target.leverage,
+        logoType: target.logoType,
+      });
+    }
+    setLoginAccount(null);
+    setLoginBrokerServers(undefined);
+    setBrokersModalOpen(false);
+  };
+
+  const clearPlusTimer = () => {
+    if (plusTimerRef.current !== null) {
+      window.clearTimeout(plusTimerRef.current);
+      plusTimerRef.current = null;
+    }
+  };
+
+  const handlePlusPointerDown = () => {
+    clearPlusTimer();
+    plusLongPressTriggeredRef.current = false;
+    plusPressingRef.current = true;
+    plusTimerRef.current = window.setTimeout(() => {
+      plusLongPressTriggeredRef.current = true;
+      plusPressingRef.current = false;
+      plusTimerRef.current = null;
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(45);
+      }
+      setAddAccountModalOpen(true);
+    }, 10000);
+  };
+
+  const handlePlusPointerUp = () => {
+    clearPlusTimer();
+    if (plusPressingRef.current && !plusLongPressTriggeredRef.current) {
+      setBrokersModalOpen(true);
+    }
+    plusPressingRef.current = false;
+  };
+
+  const handlePlusPointerCancel = () => {
+    clearPlusTimer();
+    plusPressingRef.current = false;
   };
 
   return (
@@ -104,11 +204,22 @@ export const AccountsView: React.FC = () => {
             </svg>
           </button>
 
-          {/* Plus icon */}
+          {/* Plus icon: Single tap -> Brokers screen | 10s Long Press -> Default Add Account Modal */}
           <button
-            onClick={() => setAddAccountModalOpen(true)}
+            type="button"
+            onPointerDown={handlePlusPointerDown}
+            onPointerUp={handlePlusPointerUp}
+            onPointerLeave={handlePlusPointerCancel}
+            onPointerCancel={handlePlusPointerCancel}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setBrokersModalOpen(true);
+              }
+            }}
             aria-label="إضافة حساب جديد"
-            className="w-10 h-10 flex items-center justify-center text-white hover:bg-white/10 rounded-full cursor-pointer"
+            className="w-10 h-10 flex items-center justify-center text-white hover:bg-white/10 rounded-full cursor-pointer touch-none"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" className="w-6 h-6">
               <line x1="12" y1="4.5" x2="12" y2="19.5" />
@@ -426,6 +537,22 @@ export const AccountsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <BrokersModal
+        open={brokersModalOpen}
+        onClose={() => setBrokersModalOpen(false)}
+        onSelectBroker={handleSelectBroker}
+      />
+
+      <AccountLoginModal
+        account={loginAccount}
+        availableServers={loginBrokerServers}
+        onClose={() => {
+          setLoginAccount(null);
+          setLoginBrokerServers(undefined);
+        }}
+        onLoginSuccess={handleLoginSuccess}
+      />
     </div>
   );
 };
