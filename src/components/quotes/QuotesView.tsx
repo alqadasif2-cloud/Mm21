@@ -16,14 +16,14 @@ export const QuotesView: React.FC = () => {
   const [selectedQuoteForMenu, setSelectedQuoteForMenu] = useState<SymbolQuote | null>(null);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeCategory, setActiveCategory] = useState<'all' | 'crypto' | 'metals' | 'commodities' | 'forex' | 'indices'>('all');
 
   const filteredQuotes = quotes.filter((q) => {
-    const matchesSearch =
-      q.symbol.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      q.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = activeCategory === 'all' || q.category === activeCategory;
-    return matchesSearch && matchesCategory;
+    const qStr = searchQuery.trim().toLowerCase();
+    if (!qStr) return true;
+    return (
+      q.symbol.toLowerCase().includes(qStr) ||
+      q.name.toLowerCase().includes(qStr)
+    );
   });
 
   const formatMT5Price = (price: number, digits: number) => {
@@ -102,30 +102,6 @@ export const QuotesView: React.FC = () => {
           />
         </div>
       )}
-
-      {/* Category Filter */}
-      <div className="flex items-center gap-1.5 px-3 py-2 overflow-x-auto bg-[#07080b] border-b border-[#14161b] scrollbar-none shrink-0">
-        {[
-          { id: 'all', label: 'الكل' },
-          { id: 'crypto', label: 'العملات الرقمية' },
-          { id: 'metals', label: 'المعادن' },
-          { id: 'commodities', label: 'النفط والسلع' },
-          { id: 'forex', label: 'الفوركس' },
-          { id: 'indices', label: 'المؤشرات' }
-        ].map((cat) => (
-          <button
-            key={cat.id}
-            onClick={() => setActiveCategory(cat.id as typeof activeCategory)}
-            className={`px-3 py-1 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-              activeCategory === cat.id
-                ? 'bg-[#2196f3] text-white'
-                : 'bg-[#14171d] text-[#8e9aa8] hover:text-white'
-            }`}
-          >
-            {cat.label}
-          </button>
-        ))}
-      </div>
 
       {/* Quotes List */}
       <div className="flex-1 overflow-y-auto divide-y divide-[#14161b]">
