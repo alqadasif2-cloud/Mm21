@@ -24,7 +24,7 @@ async function startServer() {
   let cachedOil: { price: number; high: number; low: number; change: number } | null = null;
   let lastOilFetch = 0;
 
-  // Live Commodities: Gold & Silver Spot Prices from Binance + Oil from Yahoo Finance
+  // Live Commodities: Gold & Silver Live Prices from Binance (XAUUSDT & XAGUSDT) + Oil from Yahoo Finance
   app.get('/api/commodities', async (_req, res) => {
     try {
       const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
@@ -33,43 +33,50 @@ async function startServer() {
 
       const [
         goldTickerRes,
-        goldIndexRes,
+        goldBookRes,
         paxgSpotRes,
         silverTickerRes,
-        silverIndexRes,
+        silverBookRes,
         oilRes,
       ] = await Promise.allSettled([
         fetch('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=XAUUSDT', { headers }).then(r => r.json()),
-        fetch('https://fapi.binance.com/fapi/v1/premiumIndex?symbol=XAUUSDT', { headers }).then(r => r.json()),
+        fetch('https://fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=XAUUSDT', { headers }).then(r => r.json()),
         fetch('https://api.binance.com/api/v3/ticker/24hr?symbol=PAXGUSDT', { headers }).then(r => r.json()),
         fetch('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=XAGUSDT', { headers }).then(r => r.json()),
-        fetch('https://fapi.binance.com/fapi/v1/premiumIndex?symbol=XAGUSDT', { headers }).then(r => r.json()),
+        fetch('https://fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=XAGUSDT', { headers }).then(r => r.json()),
         shouldFetchOil
           ? fetch('https://query1.finance.yahoo.com/v8/finance/chart/CL=F?interval=1d&range=5d', { headers }).then(r => r.json())
           : Promise.resolve(null),
       ]);
 
-      const results: Record<string, { price: number; high: number; low: number; change: number; source?: string }> = {};
+      const results: Record<string, { price: number; bid?: number; ask?: number; high: number; low: number; change: number; source?: string }> = {};
 
-      // Gold (XAUUSDm) from Binance Spot Index (XAUUSDT indexPrice) with PAXGUSDT spot fallback
+      // Gold (XAUUSDm) from Binance XAUUSDT live bid/ask/lastPrice with PAXGUSDT spot fallback
       const goldTicker = goldTickerRes.status === 'fulfilled' ? goldTickerRes.value : null;
-      const goldIndex = goldIndexRes.status === 'fulfilled' ? goldIndexRes.value : null;
-      const goldSpotPrice = parseFloat(goldIndex?.indexPrice || goldTicker?.lastPrice || '0');
+      const goldBook = goldBookRes.status === 'fulfilled' ? goldBookRes.value : null;
+      const goldBid = parseFloat(goldBook?.bidPrice || goldTicker?.lastPrice || '0');
+      const goldAsk = parseFloat(goldBook?.askPrice || '0');
+      const goldLast = parseFloat(goldTicker?.lastPrice || '0') || goldBid;
 
-      if (goldSpotPrice > 0) {
+      if (goldLast > 0) {
         results['XAUUSDm'] = {
-          price: goldSpotPrice,
-          high: parseFloat(goldTicker?.highPrice || '0') || goldSpotPrice,
-          low: parseFloat(goldTicker?.lowPrice || '0') || goldSpotPrice,
+          price: goldBid > 0 ? goldBid : goldLast,
+          bid: goldBid > 0 ? goldBid : goldLast,
+          ask: goldAsk > 0 ? goldAsk : undefined,
+          high: parseFloat(goldTicker?.highPrice || '0') || goldLast,
+          low: parseFloat(goldTicker?.lowPrice || '0') || goldLast,
           change: parseFloat(goldTicker?.priceChangePercent || '0') || 0,
-          source: 'Binance Spot',
+          source: 'Binance Live',
         };
       } else if (paxgSpotRes.status === 'fulfilled' && paxgSpotRes.value?.lastPrice) {
         const p = paxgSpotRes.value;
-        const price = parseFloat(p.lastPrice);
+        const price = parseFloat(p.bidPrice || p.lastPrice);
+        const ask = parseFloat(p.askPrice || '0');
         if (price > 0) {
           results['XAUUSDm'] = {
             price,
+            bid: price,
+            ask: ask > 0 ? ask : undefined,
             high: parseFloat(p.highPrice || '0') || price,
             low: parseFloat(p.lowPrice || '0') || price,
             change: parseFloat(p.priceChangePercent || '0') || 0,
@@ -78,18 +85,22 @@ async function startServer() {
         }
       }
 
-      // Silver (XAGUSDm) from Binance Spot Index (XAGUSDT indexPrice)
+      // Silver (XAGUSDm) from Binance XAGUSDT live bid/ask/lastPrice
       const silverTicker = silverTickerRes.status === 'fulfilled' ? silverTickerRes.value : null;
-      const silverIndex = silverIndexRes.status === 'fulfilled' ? silverIndexRes.value : null;
-      const silverSpotPrice = parseFloat(silverIndex?.indexPrice || silverTicker?.lastPrice || '0');
+      const silverBook = silverBookRes.status === 'fulfilled' ? silverBookRes.value : null;
+      const silverBid = parseFloat(silverBook?.bidPrice || silverTicker?.lastPrice || '0');
+      const silverAsk = parseFloat(silverBook?.askPrice || '0');
+      const silverLast = parseFloat(silverTicker?.lastPrice || '0') || silverBid;
 
-      if (silverSpotPrice > 0) {
+      if (silverLast > 0) {
         results['XAGUSDm'] = {
-          price: silverSpotPrice,
-          high: parseFloat(silverTicker?.highPrice || '0') || silverSpotPrice,
-          low: parseFloat(silverTicker?.lowPrice || '0') || silverSpotPrice,
+          price: silverBid > 0 ? silverBid : silverLast,
+          bid: silverBid > 0 ? silverBid : silverLast,
+          ask: silverAsk > 0 ? silverAsk : undefined,
+          high: parseFloat(silverTicker?.highPrice || '0') || silverLast,
+          low: parseFloat(silverTicker?.lowPrice || '0') || silverLast,
           change: parseFloat(silverTicker?.priceChangePercent || '0') || 0,
-          source: 'Binance Spot',
+          source: 'Binance Live',
         };
       }
 

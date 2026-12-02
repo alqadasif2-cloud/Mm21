@@ -156,34 +156,34 @@ const INITIAL_QUOTES: SymbolQuote[] = [
   {
     symbol: 'XAUUSDm',
     name: 'Gold vs US Dollar',
-    digits: 3,
-    bid: 3935.200,
-    ask: 3935.440,
-    spread: 240,
-    high: 4065.300,
-    low: 3930.100,
+    digits: 2,
+    bid: 3648.41,
+    ask: 3648.42,
+    spread: 1,
+    high: 3686.66,
+    low: 3576.81,
     time: '10:44:07',
-    change: 0.57,
+    change: 0.86,
     tickDirection: 'up',
     category: 'metals',
     contractSize: 100,
-    source: 'Binance Spot'
+    source: 'Binance Live'
   },
   {
     symbol: 'XAGUSDm',
     name: 'Silver vs US Dollar',
     digits: 3,
-    bid: 48.705,
-    ask: 48.730,
-    spread: 25,
-    high: 53.134,
-    low: 48.210,
+    bid: 44.250,
+    ask: 44.260,
+    spread: 10,
+    high: 45.010,
+    low: 42.320,
     time: '10:44:07',
-    change: -1.42,
-    tickDirection: 'down',
+    change: 2.36,
+    tickDirection: 'up',
     category: 'metals',
     contractSize: 5000,
-    source: 'Binance Spot'
+    source: 'Binance Live'
   },
   {
     symbol: 'USOILm',
@@ -1001,60 +1001,171 @@ export const TradingProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   useEffect(() => {
     let active = true;
+    let lastServerFetch = 0;
+
+    type LiveCommodityItem = {
+      price: number;
+      bid?: number;
+      ask?: number;
+      high: number;
+      low: number;
+      change: number;
+      source?: string;
+    };
+
+    const safeFetchJson = async (url: string): Promise<any | null> => {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const ct = res.headers.get('content-type') || '';
+        if (ct && ct.indexOf('application/json') === -1 && ct.indexOf('text/plain') === -1) {
+          return null;
+        }
+        return await res.json();
+      } catch {
+        return null;
+      }
+    };
+
     const fetchCommodities = async () => {
       try {
-        const res = await fetch('/api/commodities');
-        if (!res.ok || !active) return;
-        const data = await res.json();
-        if (data && typeof data === 'object') {
-          const now = new Date();
-          const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-          const firstLiveSyncSymbols: { symbol: string; price: number }[] = [];
+        const nowMs = Date.now();
+        const shouldFetchServer = nowMs - lastServerFetch >= 10000;
 
-          setQuotes((prev) =>
-            prev.map((q) => {
-              const live = data[q.symbol];
-              if (!live || typeof live.price !== 'number') return q;
-              const wasLive = liveSymbolsRef.current.has(q.symbol);
-              liveSymbolsRef.current.add(q.symbol);
-              const nextBid = parseFloat(live.price.toFixed(q.digits));
-              if (!wasLive && Math.abs(nextBid - q.bid) / Math.max(q.bid, 0.0001) > 0.005) {
-                firstLiveSyncSymbols.push({ symbol: q.symbol, price: nextBid });
-              }
-              const spreadVal = q.spread * Math.pow(10, -q.digits);
-              return {
-                ...q,
-                bid: nextBid,
-                ask: parseFloat((live.price + spreadVal).toFixed(q.digits)),
-                high: parseFloat((live.high || live.price).toFixed(q.digits)),
-                low: parseFloat((live.low || live.price).toFixed(q.digits)),
-                change: parseFloat((typeof live.change === 'number' ? live.change : q.change).toFixed(2)),
-                time: timeStr,
-                tickDirection: nextBid > q.bid ? 'up' : nextBid < q.bid ? 'down' : q.tickDirection,
-                source: live.source || q.source
-              };
-            })
-          );
+        const [gold24hr, goldBook, silver24hr, silverBook, serverData] = await Promise.all([
+          safeFetchJson('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=XAUUSDT'),
+          safeFetchJson('https://fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=XAUUSDT'),
+          safeFetchJson('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=XAGUSDT'),
+          safeFetchJson('https://fapi.binance.com/fapi/v1/ticker/bookTicker?symbol=XAGUSDT'),
+          shouldFetchServer ? safeFetchJson('/api/commodities') : Promise.resolve(null),
+        ]);
 
-          const matchedSelected = firstLiveSyncSymbols.find(
-            (item) => item.symbol === selectedSymbolRef.current
-          );
-          if (matchedSelected) {
-            setCandles(
-              generateCandlesForSymbol(
-                matchedSelected.symbol,
-                timeframeRef.current,
-                matchedSelected.price
-              )
-            );
-          }
-
-          setIsLiveConnected(true);
+        if (!active) return;
+        if (shouldFetchServer && serverData) {
+          lastServerFetch = nowMs;
         }
+
+        const merged: Record<string, LiveCommodityItem> = {};
+        if (serverData && typeof serverData === 'object') {
+          Object.keys(serverData).forEach((k) => {
+            if (serverData[k] && typeof serverData[k].price === 'number') {
+              merged[k] = serverData[k];
+            }
+          });
+        }
+
+        // Gold (XAUUSDm) directly from Binance XAUUSDT (works in both Web & Android APK)
+        const goldBid = parseFloat((goldBook && goldBook.bidPrice) || (gold24hr && gold24hr.lastPrice) || '0');
+        const goldAsk = parseFloat((goldBook && goldBook.askPrice) || '0');
+        const goldLast = parseFloat((gold24hr && gold24hr.lastPrice) || '0') || goldBid;
+        if (goldLast > 0) {
+          const effectiveBid = goldBid > 0 ? goldBid : goldLast;
+          merged['XAUUSDm'] = {
+            price: effectiveBid,
+            bid: effectiveBid,
+            ask: goldAsk > 0 ? goldAsk : undefined,
+            high: parseFloat((gold24hr && gold24hr.highPrice) || '0') || effectiveBid,
+            low: parseFloat((gold24hr && gold24hr.lowPrice) || '0') || effectiveBid,
+            change: parseFloat((gold24hr && gold24hr.priceChangePercent) || '0') || 0,
+            source: 'Binance Live',
+          };
+        } else if (!merged['XAUUSDm']) {
+          const paxg =
+            (await safeFetchJson('https://api.binance.com/api/v3/ticker/24hr?symbol=PAXGUSDT')) ||
+            (await safeFetchJson('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=PAXGUSDT'));
+          if (paxg && paxg.lastPrice) {
+            const pBid = parseFloat(paxg.bidPrice || paxg.lastPrice);
+            const pAsk = parseFloat(paxg.askPrice || '0');
+            if (pBid > 0) {
+              merged['XAUUSDm'] = {
+                price: pBid,
+                bid: pBid,
+                ask: pAsk > 0 ? pAsk : undefined,
+                high: parseFloat(paxg.highPrice || '0') || pBid,
+                low: parseFloat(paxg.lowPrice || '0') || pBid,
+                change: parseFloat(paxg.priceChangePercent || '0') || 0,
+                source: 'Binance Spot',
+              };
+            }
+          }
+        }
+
+        // Silver (XAGUSDm) directly from Binance XAGUSDT (works in both Web & Android APK)
+        const silverBid = parseFloat((silverBook && silverBook.bidPrice) || (silver24hr && silver24hr.lastPrice) || '0');
+        const silverAsk = parseFloat((silverBook && silverBook.askPrice) || '0');
+        const silverLast = parseFloat((silver24hr && silver24hr.lastPrice) || '0') || silverBid;
+        if (silverLast > 0) {
+          const effectiveBid = silverBid > 0 ? silverBid : silverLast;
+          merged['XAGUSDm'] = {
+            price: effectiveBid,
+            bid: effectiveBid,
+            ask: silverAsk > 0 ? silverAsk : undefined,
+            high: parseFloat((silver24hr && silver24hr.highPrice) || '0') || effectiveBid,
+            low: parseFloat((silver24hr && silver24hr.lowPrice) || '0') || effectiveBid,
+            change: parseFloat((silver24hr && silver24hr.priceChangePercent) || '0') || 0,
+            source: 'Binance Live',
+          };
+        }
+
+        if (!active || Object.keys(merged).length === 0) return;
+
+        const now = new Date();
+        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+        const firstLiveSyncSymbols: { symbol: string; price: number }[] = [];
+
+        setQuotes((prev) =>
+          prev.map((q) => {
+            const live = merged[q.symbol];
+            if (!live || typeof live.price !== 'number') return q;
+            const wasLive = liveSymbolsRef.current.has(q.symbol);
+            liveSymbolsRef.current.add(q.symbol);
+            const rawBid = typeof live.bid === 'number' && live.bid > 0 ? live.bid : live.price;
+            const nextBid = parseFloat(rawBid.toFixed(q.digits));
+            if (!wasLive && Math.abs(nextBid - q.bid) / Math.max(q.bid, 0.0001) > 0.005) {
+              firstLiveSyncSymbols.push({ symbol: q.symbol, price: nextBid });
+            }
+            const spreadVal = q.spread * Math.pow(10, -q.digits);
+            const rawAsk = typeof live.ask === 'number' && live.ask > 0 ? live.ask : rawBid + spreadVal;
+            const nextAsk = parseFloat(Math.max(nextBid, rawAsk).toFixed(q.digits));
+            const nextSpread =
+              typeof live.ask === 'number' && live.ask > 0
+                ? Math.max(1, Math.round((nextAsk - nextBid) * Math.pow(10, q.digits)))
+                : q.spread;
+
+            return {
+              ...q,
+              bid: nextBid,
+              ask: nextAsk,
+              spread: nextSpread,
+              high: parseFloat((live.high || rawBid).toFixed(q.digits)),
+              low: parseFloat((live.low || rawBid).toFixed(q.digits)),
+              change: parseFloat((typeof live.change === 'number' ? live.change : q.change).toFixed(2)),
+              time: timeStr,
+              tickDirection: nextBid > q.bid ? 'up' : nextBid < q.bid ? 'down' : q.tickDirection,
+              source: live.source || q.source
+            };
+          })
+        );
+
+        const matchedSelected = firstLiveSyncSymbols.find(
+          (item) => item.symbol === selectedSymbolRef.current
+        );
+        if (matchedSelected) {
+          setCandles(
+            generateCandlesForSymbol(
+              matchedSelected.symbol,
+              timeframeRef.current,
+              matchedSelected.price
+            )
+          );
+        }
+
+        setIsLiveConnected(true);
       } catch {}
     };
+
     fetchCommodities();
-    const interval = setInterval(fetchCommodities, 3000);
+    const interval = setInterval(fetchCommodities, 2500);
     return () => {
       active = false;
       clearInterval(interval);
