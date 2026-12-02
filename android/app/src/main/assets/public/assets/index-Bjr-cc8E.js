@@ -1,4 +1,4 @@
-import "data:text/javascript,\"assets/index-D0Ko3gS3.js\";if(!import.meta.resolve)throw Error(\"import.meta.resolve not supported\")";
+import "data:text/javascript,\"assets/index-Bjr-cc8E.js\";if(!import.meta.resolve)throw Error(\"import.meta.resolve not supported\")";
 export function __vite_legacy_guard() {
 	import.meta.url;
 	import("_").catch(() => 1);
@@ -14242,11 +14242,10 @@ var QuotesView = () => {
 	const [selectedQuoteForMenu, setSelectedQuoteForMenu] = (0, import_react.useState)(null);
 	const [searchOpen, setSearchOpen] = (0, import_react.useState)(false);
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
-	const [activeCategory, setActiveCategory] = (0, import_react.useState)("all");
 	const filteredQuotes = quotes.filter((q) => {
-		const matchesSearch = q.symbol.toLowerCase().includes(searchQuery.toLowerCase()) || q.name.toLowerCase().includes(searchQuery.toLowerCase());
-		const matchesCategory = activeCategory === "all" || q.category === activeCategory;
-		return matchesSearch && matchesCategory;
+		const qStr = searchQuery.trim().toLowerCase();
+		if (!qStr) return true;
+		return q.symbol.toLowerCase().includes(qStr) || q.name.toLowerCase().includes(qStr);
 	});
 	const formatMT5Price = (price, digits) => {
 		const str = price.toFixed(digits);
@@ -14354,39 +14353,6 @@ var QuotesView = () => {
 					placeholder: "ابحث عن رمز مثل BTCUSDm أو XAUUSDm...",
 					className: "w-full bg-[#14171e] border border-[#262b36] rounded-xl px-3 py-2 text-xs text-white outline-none"
 				})
-			}),
-			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "flex items-center gap-1.5 px-3 py-2 overflow-x-auto bg-[#07080b] border-b border-[#14161b] scrollbar-none shrink-0",
-				children: [
-					{
-						id: "all",
-						label: "الكل"
-					},
-					{
-						id: "crypto",
-						label: "العملات الرقمية"
-					},
-					{
-						id: "metals",
-						label: "المعادن"
-					},
-					{
-						id: "commodities",
-						label: "النفط والسلع"
-					},
-					{
-						id: "forex",
-						label: "الفوركس"
-					},
-					{
-						id: "indices",
-						label: "المؤشرات"
-					}
-				].map((cat) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					onClick: () => setActiveCategory(cat.id),
-					className: `px-3 py-1 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 cursor-pointer transition-colors ${activeCategory === cat.id ? "bg-[#2196f3] text-white" : "bg-[#14171d] text-[#8e9aa8] hover:text-white"}`,
-					children: cat.label
-				}, cat.id))
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 				className: "flex-1 overflow-y-auto divide-y divide-[#14161b]",

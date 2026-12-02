@@ -53,9 +53,10 @@ jobs:
             exit 1
           fi
           mkdir -p release-apk
-          "$BT/zipalign" -p -f 4 "$UNSIGNED" aligned.apk
-          "$BT/apksigner" sign --v1-signing-enabled true --v2-signing-enabled true --ks release.keystore --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" --ks-key-alias "$KEY_ALIAS" --out release-apk/MetaTrader-5.apk aligned.apk
-          "$BT/apksigner" verify --min-sdk-version 22 release-apk/MetaTrader-5.apk
+          "$BT/zipalign" -f 4 "$UNSIGNED" aligned.apk
+          "$BT/apksigner" sign --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --ks release.keystore --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" --ks-key-alias "$KEY_ALIAS" --out release-apk/MetaTrader-5.apk aligned.apk
+          "$BT/apksigner" verify --verbose --min-sdk-version 21 release-apk/MetaTrader-5.apk
+          "$BT/aapt2" dump badging release-apk/MetaTrader-5.apk | head -n 15 || true
       - uses: actions/upload-artifact@v4
         with:
           name: MetaTrader-5-APK
