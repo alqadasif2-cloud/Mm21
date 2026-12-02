@@ -1,4 +1,4 @@
-import "data:text/javascript,\"assets/index-Bjr-cc8E.js\";if(!import.meta.resolve)throw Error(\"import.meta.resolve not supported\")";
+import "data:text/javascript,\"assets/index-XqnuYdcE.js\";if(!import.meta.resolve)throw Error(\"import.meta.resolve not supported\")";
 export function __vite_legacy_guard() {
 	import.meta.url;
 	import("_").catch(() => 1);
