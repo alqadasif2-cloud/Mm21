@@ -21,7 +21,12 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - run: npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Install dependencies
+        run: |
+          npm config set fetch-retries 5
+          npm config set fetch-retry-mintimeout 5000
+          npm config set fetch-retry-maxtimeout 30000
+          npm install --legacy-peer-deps --no-audit --no-fund || (sleep 10 && npm cache clean --force && npm install --legacy-peer-deps --no-audit --no-fund)
       - run: npm run build
       - run: npx cap sync android
       - run: chmod +x android/gradlew
