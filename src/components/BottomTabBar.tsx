@@ -75,17 +75,20 @@ export const BottomTabBar: React.FC = () => {
   ];
 
   return (
-    <nav className="w-full bg-[#090b0e] border-t border-[#181b21] py-1 px-1 flex items-center justify-around select-none z-40 shrink-0">
+    <nav
+      className="w-full bg-[#090b0e] border-t border-[#181b21] py-1 px-1 flex items-center justify-around select-none z-40 shrink-0"
+      style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}
+    >
       {tabs.map((tab) => {
         const isActive = activeTab === tab.id;
         return (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className="flex-1 flex flex-col items-center justify-center py-1 min-h-[48px] cursor-pointer transition-colors"
+            className="flex-1 min-w-0 flex flex-col items-center justify-center py-1 min-h-[48px] cursor-pointer transition-colors"
           >
             <div
-              className={`relative px-3.5 py-0.5 rounded-full flex items-center justify-center transition-colors ${
+              className={`relative px-2 sm:px-3.5 py-0.5 rounded-full flex items-center justify-center transition-colors ${
                 isActive ? 'text-[#3897f0]' : 'text-[#8e9aa8] hover:text-[#cfd8dc]'
               }`}
             >
@@ -97,7 +100,7 @@ export const BottomTabBar: React.FC = () => {
               )}
             </div>
             <span
-              className={`text-[10.5px] font-semibold mt-0.5 whitespace-nowrap transition-colors ${
+              className={`text-[9.5px] sm:text-[10.5px] font-semibold mt-0.5 whitespace-nowrap truncate max-w-full transition-colors ${
                 isActive ? 'text-[#3897f0]' : 'text-[#8e9aa8]'
               }`}
             >

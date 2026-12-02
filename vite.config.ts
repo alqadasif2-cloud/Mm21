@@ -1,11 +1,23 @@
 import tailwindcss from '@tailwindcss/vite';
+import legacy from '@vitejs/plugin-legacy';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      legacy({
+        targets: ['Android >= 5', 'Chrome >= 55', 'iOS >= 11', 'Safari >= 11'],
+        modernPolyfills: true,
+      }),
+    ],
+    build: {
+      target: 'es2015',
+      cssTarget: ['chrome55', 'safari11', 'ios11'],
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

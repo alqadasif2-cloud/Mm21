@@ -700,18 +700,11 @@ export const InteractiveChart: React.FC = () => {
     return null;
   };
 
-  // Mouse & Pointer Interactions (Pan, Right-Axis Y-Scale Expand/Compress, Crosshair)
-  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
+  // Shared Drag/Tap Logic (used by PointerEvent and legacy TouchEvent fallback)
+  const beginDragAt = (x: number, y: number) => {
     // Ignore if 2-finger pinch is active on touch
     if (pinchRef.current.active) return;
 
-    canvas.setPointerCapture(e.pointerId);
     const isRightAxis = x >= layoutRef.current.chartWidth;
 
     if (pendingOrderMode && !isRightAxis && pendingPrice > 0) {
@@ -756,13 +749,7 @@ export const InteractiveChart: React.FC = () => {
     };
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
+  const moveDragAt = (x: number, y: number) => {
     // Update hover cursor affordance
     if (dragRef.current.mode === 'none') {
       if (x >= layoutRef.current.chartWidth) {
@@ -822,12 +809,7 @@ export const InteractiveChart: React.FC = () => {
     }
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (canvas && canvas.hasPointerCapture(e.pointerId)) {
-      canvas.releasePointerCapture(e.pointerId);
-    }
-
+  const endDragAt = (x: number, y: number, rect: DOMRect) => {
     const wasMoved = dragRef.current.moved;
     const mode = dragRef.current.mode;
     dragRef.current.mode = 'none';
@@ -838,10 +820,6 @@ export const InteractiveChart: React.FC = () => {
     }
 
     // Single tap on chart canvas
-    const rect = canvas?.getBoundingClientRect();
-    if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
 
     if (showQuickSymbols) {
       setShowQuickSymbols(false);
@@ -895,13 +873,49 @@ export const InteractiveChart: React.FC = () => {
     setShowRadialMenu(true);
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    try {
+      if (typeof canvas.setPointerCapture === 'function') {
+        canvas.setPointerCapture(e.pointerId);
+      }
+    } catch {}
+    beginDragAt(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    moveDragAt(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    try {
+      if (canvas && typeof canvas.hasPointerCapture === 'function' && canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
+    const rect = canvas?.getBoundingClientRect();
+    if (!rect) {
+      dragRef.current.mode = 'none';
+      return;
+    }
+    endDragAt(e.clientX - rect.left, e.clientY - rect.top, rect);
+  };
+
   // Mouse Wheel Zoom In / Zoom Out (التقريب والتبعيد)
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     const factor = e.deltaY > 0 ? 1.12 : 0.89;
     setVisibleCount((prev) => Math.round(Math.min(180, Math.max(12, prev * factor))));
   };
 
-  // Touch 2-Finger Pinch Zoom In / Zoom Out
+  // Touch 2-Finger Pinch Zoom + legacy 1-Finger Touch fallback for older WebViews/iOS without PointerEvent
+  const supportsPointerEvents = typeof window !== 'undefined' && 'PointerEvent' in window;
+
   const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (e.touches.length === 2) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -912,6 +926,12 @@ export const InteractiveChart: React.FC = () => {
         initialCount: visibleCount
       };
       dragRef.current.mode = 'none';
+      return;
+    }
+    if (!supportsPointerEvents && e.touches.length === 1) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      beginDragAt(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
     }
   };
 
@@ -925,12 +945,26 @@ export const InteractiveChart: React.FC = () => {
         const nextCount = Math.round(Math.min(180, Math.max(12, pinchRef.current.initialCount * scale)));
         setVisibleCount(nextCount);
       }
+      return;
+    }
+    if (!supportsPointerEvents && e.touches.length === 1) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      moveDragAt(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
     }
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (e.touches.length < 2) {
       pinchRef.current.active = false;
+    }
+    if (!supportsPointerEvents && e.changedTouches.length === 1 && e.touches.length === 0) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) {
+        dragRef.current.mode = 'none';
+        return;
+      }
+      endDragAt(e.changedTouches[0].clientX - rect.left, e.changedTouches[0].clientY - rect.top, rect);
     }
   };
 

@@ -207,10 +207,21 @@ export const AccountsView: React.FC = () => {
           {/* Plus icon: Single tap -> Brokers screen | 10s Long Press -> Default Add Account Modal */}
           <button
             type="button"
-            onPointerDown={handlePlusPointerDown}
-            onPointerUp={handlePlusPointerUp}
-            onPointerLeave={handlePlusPointerCancel}
-            onPointerCancel={handlePlusPointerCancel}
+            {...(typeof window !== 'undefined' && 'PointerEvent' in window
+              ? {
+                  onPointerDown: handlePlusPointerDown,
+                  onPointerUp: handlePlusPointerUp,
+                  onPointerLeave: handlePlusPointerCancel,
+                  onPointerCancel: handlePlusPointerCancel,
+                }
+              : {
+                  onTouchStart: handlePlusPointerDown,
+                  onTouchEnd: handlePlusPointerUp,
+                  onTouchCancel: handlePlusPointerCancel,
+                  onMouseDown: handlePlusPointerDown,
+                  onMouseUp: handlePlusPointerUp,
+                  onMouseLeave: handlePlusPointerCancel,
+                })}
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {

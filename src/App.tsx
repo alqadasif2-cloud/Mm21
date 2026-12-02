@@ -37,8 +37,8 @@ const MT5AppContent: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-full flex flex-col bg-[#000000] text-white overflow-hidden relative select-none">
-      <main className="flex-1 flex flex-col overflow-hidden relative">
+    <div className="h-full w-full flex flex-col bg-[#000000] text-white overflow-hidden relative select-none">
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
         {renderActiveScreen()}
       </main>
 
